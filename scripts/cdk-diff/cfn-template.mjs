@@ -1,6 +1,66 @@
 #!/usr/bin/env zx
 
-import { $ } from "zx";
+import { $, YAML } from "zx";
+
+// CloudFormation の YAML 短縮記法 (!Ref, !Sub, ...) を JSON 形式の組み込み関数に変換する
+const scalarTags = ["Base64", "GetAZs", "ImportValue", "Sub", "Transform", "Cidr", "Length", "ToJsonString"];
+const collectionTags = [
+    "And",
+    "Equals",
+    "FindInMap",
+    "If",
+    "Join",
+    "Not",
+    "Or",
+    "Select",
+    "Split",
+    "Sub",
+    "Base64",
+    "Cidr",
+    "GetAZs",
+    "ImportValue",
+    "Transform",
+    "Length",
+    "ToJsonString",
+];
+
+const cfnYamlTags = [
+    { tag: "!Ref", resolve: (str) => ({ Ref: str }) },
+    { tag: "!Condition", resolve: (str) => ({ Condition: str }) },
+    {
+        tag: "!GetAtt",
+        resolve: (str) => {
+            const [logicalId, ...rest] = str.split(".");
+            return { "Fn::GetAtt": [logicalId, rest.join(".")] };
+        },
+    },
+    {
+        tag: "!GetAtt",
+        collection: "seq",
+        resolve: (seq) => ({ "Fn::GetAtt": seq.toJSON() }),
+    },
+    ...scalarTags.map((name) => ({ tag: `!${name}`, resolve: (str) => ({ [`Fn::${name}`]: str }) })),
+    ...collectionTags.map((name) => ({
+        tag: `!${name}`,
+        collection: "seq",
+        resolve: (seq) => ({ [`Fn::${name}`]: seq.toJSON() }),
+    })),
+];
+
+/**
+ * get-template の TemplateBody をオブジェクトにする
+ * JSON でデプロイされた Stack はオブジェクト、YAML でデプロイされた Stack は文字列で返るため、
+ * 文字列の場合は YAML としてパースする (そのまま diff に渡すと 1 文字ずつの差分になる)
+ * @param {object|string} templateBody
+ * @returns {object}
+ */
+export function parseTemplateBody(templateBody) {
+    if (typeof templateBody !== "string") {
+        return templateBody;
+    }
+    // JSON は YAML のサブセットなので、YAML パーサでそのまま読める
+    return YAML.parse(templateBody, { customTags: cfnYamlTags });
+}
 
 /**
  * CloudFormation 上の Stack Template を取得する
@@ -29,7 +89,7 @@ export async function getCfnTemplates(stackNames) {
         const cfnTemplates = {};
         for (const stackName of cfnStackNames) {
             const command = await $`aws cloudformation get-template --stack-name ${stackName} --template-stage Original`;
-            cfnTemplates[stackName] = JSON.parse(command.stdout).TemplateBody;
+            cfnTemplates[stackName] = parseTemplateBody(JSON.parse(command.stdout).TemplateBody);
             console.log(`Loaded CloudFormation template for stack: ${stackName}`);
         }
 
