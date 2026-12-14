@@ -38,6 +38,14 @@ on:
         required: false
         type: string
         default: 'dependabot-code-review'
+      allowed-authors:
+        description: >-
+          レビュー対象にする PR 作成者の login をカンマ区切りで指定する。
+          Dependabot 以外 (GitHub App が作る依存更新 PR など) もレビューしたいときに足す。
+          自動マージの対象は Dependabot の PR のみで、ここで足した作成者の PR は自動マージされない。
+        required: false
+        type: string
+        default: 'dependabot[bot]'
       show-full-output:
         description: 'Pass show_full_output to claude-code-action (prints full Claude output to logs; may expose sensitive data)'
         required: false
@@ -60,7 +68,7 @@ jobs:
   review:
     name: AI review comment (dependabot)
     runs-on: ${{ inputs.runs-on }}
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: contains(format(',{0},', inputs.allowed-authors), format(',{0},', github.event.pull_request.user.login))
     permissions:
       contents: read
       pull-requests: write
@@ -92,7 +100,7 @@ jobs:
           prompt: |
             **Language: 日本語で回答**
 
-            PR #${{ github.event.pull_request.number }} は Dependabot によるバージョンアップです。
+            PR #${{ github.event.pull_request.number }} は ${{ github.event.pull_request.user.login }} による依存パッケージのバージョンアップです。
             自動マージは行いません。破壊的変更の有無と実使用箇所への影響を分析し、
             人間のレビュアーへの情報提供としてコメントを残してください。
 
