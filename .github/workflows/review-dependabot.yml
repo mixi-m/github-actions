@@ -88,7 +88,7 @@ jobs:
           aws-region: ${{ inputs.region }}
 
       - name: Claude AI Review (Comment Only)
-        uses: anthropics/claude-code-action@88eabbf1b47534a9f4a76ff5f8502b07f2d67ef5 # v1.0.239
+        uses: anthropics/claude-code-action@97c53473391bff1901034d4b454b5bac7ab7a029 # v1.0.239
         with:
           use_bedrock: true
           show_full_output: ${{ inputs.show-full-output }}
